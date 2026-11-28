@@ -3353,5 +3353,24 @@ GLFWAPI const char* glfwGetX11SelectionString(void)
     return getSelectionString(_glfw.x11.PRIMARY);
 }
 
+
+// Fyne extension: no-op on X11, the window manager handles decorations.
+GLFWAPI void glfwWaylandMoveWindow(GLFWwindow* handle)
+{
+    (void) handle;
+}
+
+GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges)
+{
+    (void) handle;
+    (void) edges;
+}
+
+
+GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int width, int height)
+{
+    (void) handle; (void) x; (void) y; (void) width; (void) height;
+}
+
 #endif // _GLFW_X11
 

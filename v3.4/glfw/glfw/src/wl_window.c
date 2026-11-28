@@ -3306,5 +3306,58 @@ GLFWAPI struct wl_surface* glfwGetWaylandWindow(GLFWwindow* handle)
     return window->wl.surface;
 }
 
+
+// Fyne extension: start an interactive move/resize from a client-side
+// decoration. The serial is the one of the pointer press that is currently
+// handled by the client, which is what xdg_toplevel expects.
+GLFWAPI void glfwWaylandMoveWindow(GLFWwindow* handle)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+
+    if (!window || !window->wl.xdg.toplevel || !_glfw.wl.seat)
+        return;
+
+    xdg_toplevel_move(window->wl.xdg.toplevel, _glfw.wl.seat, _glfw.wl.serial);
+}
+
+GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+
+    if (!window || !window->wl.xdg.toplevel || !_glfw.wl.seat)
+        return;
+
+    xdg_toplevel_resize(window->wl.xdg.toplevel, _glfw.wl.seat, _glfw.wl.serial,
+                        (uint32_t) edges);
+}
+
+
+// Fyne extension: restrict input to the visible window, so clicks on the
+// transparent shadow margin go through to the window below.
+GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int width, int height)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    struct wl_region* region;
+
+    if (!window || !window->wl.surface)
+        return;
+
+    region = wl_compositor_create_region(_glfw.wl.compositor);
+    if (!region)
+        return;
+
+    if (width <= 0 || height <= 0)
+    {
+        // Reset to the whole surface.
+        wl_surface_set_input_region(window->wl.surface, NULL);
+        wl_region_destroy(region);
+        return;
+    }
+
+    wl_region_add(region, x, y, width, height);
+    wl_surface_set_input_region(window->wl.surface, region);
+    wl_region_destroy(region);
+}
+
 #endif // _GLFW_WAYLAND
 
