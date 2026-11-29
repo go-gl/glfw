@@ -3372,5 +3372,12 @@ GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int wid
     (void) handle; (void) x; (void) y; (void) width; (void) height;
 }
 
+
+GLFWAPI int glfwWaylandTiledEdges(GLFWwindow* handle)
+{
+    (void) handle;
+    return 0;
+}
+
 #endif // _GLFW_X11
 

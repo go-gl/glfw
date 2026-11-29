@@ -150,8 +150,12 @@ static void registryHandleGlobal(void* userData,
     }
     else if (strcmp(interface, "xdg_wm_base") == 0)
     {
+        // Version 2 adds the tiled states. Bind at most version 2, and never
+        // more than the compositor advertises: an old compositor keeps version
+        // 1 and simply never reports a tiled edge.
         _glfw.wl.wmBase =
-            wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
+            wl_registry_bind(registry, name, &xdg_wm_base_interface,
+                             _glfw_min(2, version));
         xdg_wm_base_add_listener(_glfw.wl.wmBase, &wmBaseListener, NULL);
     }
     else if (strcmp(interface, "zxdg_decoration_manager_v1") == 0)

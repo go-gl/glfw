@@ -6561,6 +6561,12 @@ GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges);
  * Wayland only, no-op on X11. */
 GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int width, int height);
 
+
+/* Fyne extension: bitmask of the edges the window is tiled against
+ * (1 top, 2 bottom, 4 left, 8 right). Zero when the window is floating, and
+ * always zero on a compositor that only implements xdg-shell version 1. */
+GLFWAPI int glfwWaylandTiledEdges(GLFWwindow* handle);
+
 #ifdef __cplusplus
 }
 #endif

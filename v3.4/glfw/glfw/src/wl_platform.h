@@ -353,6 +353,7 @@ typedef struct _GLFWwindowWayland
     int                         fbWidth, fbHeight;
     GLFWbool                    visible;
     GLFWbool                    maximized;
+    int                         tiledEdges;
     GLFWbool                    activated;
     GLFWbool                    fullscreen;
     GLFWbool                    hovered;
@@ -368,6 +369,7 @@ typedef struct _GLFWwindowWayland
     struct {
         int                     width, height;
         GLFWbool                maximized;
+        int                     tiledEdges;
         GLFWbool                iconified;
         GLFWbool                activated;
         GLFWbool                fullscreen;

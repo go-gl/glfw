@@ -569,6 +569,7 @@ static void xdgToplevelHandleConfigure(void* userData,
     window->wl.pending.activated  = GLFW_FALSE;
     window->wl.pending.maximized  = GLFW_FALSE;
     window->wl.pending.fullscreen = GLFW_FALSE;
+    window->wl.pending.tiledEdges = 0;
 
     wl_array_for_each(state, states)
     {
@@ -584,6 +585,19 @@ static void xdgToplevelHandleConfigure(void* userData,
                 break;
             case XDG_TOPLEVEL_STATE_ACTIVATED:
                 window->wl.pending.activated = GLFW_TRUE;
+                break;
+            // Same bit order as the xdg_toplevel resize edges.
+            case XDG_TOPLEVEL_STATE_TILED_TOP:
+                window->wl.pending.tiledEdges |= 0x1;
+                break;
+            case XDG_TOPLEVEL_STATE_TILED_BOTTOM:
+                window->wl.pending.tiledEdges |= 0x2;
+                break;
+            case XDG_TOPLEVEL_STATE_TILED_LEFT:
+                window->wl.pending.tiledEdges |= 0x4;
+                break;
+            case XDG_TOPLEVEL_STATE_TILED_RIGHT:
+                window->wl.pending.tiledEdges |= 0x8;
                 break;
         }
     }
@@ -647,6 +661,7 @@ static void xdgSurfaceHandleConfigure(void* userData,
     }
 
     window->wl.fullscreen = window->wl.pending.fullscreen;
+    window->wl.tiledEdges = window->wl.pending.tiledEdges;
 
     int width  = window->wl.pending.width;
     int height = window->wl.pending.height;
@@ -3357,6 +3372,18 @@ GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int wid
     wl_region_add(region, x, y, width, height);
     wl_surface_set_input_region(window->wl.surface, region);
     wl_region_destroy(region);
+}
+
+
+// Fyne extension: bitmask of the edges the window is tiled against.
+GLFWAPI int glfwWaylandTiledEdges(GLFWwindow* handle)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+
+    if (!window)
+        return 0;
+
+    return window->wl.tiledEdges;
 }
 
 #endif // _GLFW_WAYLAND

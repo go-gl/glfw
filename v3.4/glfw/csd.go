@@ -13,3 +13,11 @@ const (
 	ResizeEdgeTopRight    = 9
 	ResizeEdgeBottomRight = 10
 )
+
+// Tiled edges, matching the xdg_toplevel values.
+const (
+	TiledEdgeTop    = 1
+	TiledEdgeBottom = 2
+	TiledEdgeLeft   = 4
+	TiledEdgeRight  = 8
+)
