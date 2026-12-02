@@ -1,16 +1,17 @@
-//go:build linux
+//go:build (linux || freebsd || netbsd || openbsd) && ((!x11 && !wayland) || wayland)
 
 package glfw
 
 /*
+#define GLFW_EXPOSE_NATIVE_WAYLAND
 #include <GLFW/glfw3.h>
+#include <GLFW/glfw3native.h>
 */
 import "C"
 
 // RequestWindowMove asks the compositor to start an interactive window move.
 // It uses the serial of the last pointer press, so it must be called from a
-// pointer handler. It does nothing with the X11 and Wayland backends of a
-// non-Wayland session.
+// pointer handler. It does nothing outside a Wayland session.
 func (w *Window) RequestWindowMove() {
 	C.glfwWaylandMoveWindow(w.data)
 }
@@ -25,7 +26,7 @@ func (w *Window) RequestWindowResize(edges int) {
 // the TiledEdge constants), or 0 when the window is floating. It is always 0
 // on a compositor that only advertises xdg-shell version 1. Wayland only.
 func (w *Window) TiledEdges() int {
-	return int(C.glfwWaylandTiledEdges(w.data))
+	return int(C.glfwWaylandGetTiledEdges(w.data))
 }
 
 // SetInputRegion restricts pointer input to the given rectangle of the surface,

@@ -6538,35 +6538,6 @@ GLFWAPI VkResult glfwCreateWindowSurface(VkInstance instance, GLFWwindow* window
 
 /* -------------------- END SYSTEM/COMPILER SPECIFIC --------------------- */
 
-
-
-/* Fyne extension: client-side decoration helpers (Wayland only, no-op on X11). */
-
-/*! @brief Starts an interactive window move.
- *
- *  Uses the last pointer serial, so it must be called from a pointer press
- *  handler. Does nothing on X11.
- */
-GLFWAPI void glfwWaylandMoveWindow(GLFWwindow* handle);
-
-/*! @brief Starts an interactive window resize from the given edges.
- *
- *  @param[in] edges Bitwise OR of GLFW_RESIZE_EDGE_* values.
- */
-GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges);
-
-
-/* Fyne extension: input region of the visible window, so pointer events on a
- * transparent shadow margin go through to the window below.
- * Wayland only, no-op on X11. */
-GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int width, int height);
-
-
-/* Fyne extension: bitmask of the edges the window is tiled against
- * (1 top, 2 bottom, 4 left, 8 right). Zero when the window is floating, and
- * always zero on a compositor that only implements xdg-shell version 1. */
-GLFWAPI int glfwWaylandTiledEdges(GLFWwindow* handle);
-
 #ifdef __cplusplus
 }
 #endif

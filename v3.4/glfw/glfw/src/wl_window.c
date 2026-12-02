@@ -3322,12 +3322,14 @@ GLFWAPI struct wl_surface* glfwGetWaylandWindow(GLFWwindow* handle)
 }
 
 
-// Fyne extension: start an interactive move/resize from a client-side
-// decoration. The serial is the one of the pointer press that is currently
-// handled by the client, which is what xdg_toplevel expects.
+// Wayland client-side decoration helper: start an interactive move/resize from
+// a client-side decoration. The serial is the one of the pointer press that is
+// currently handled by the client, which is what xdg_toplevel expects.
 GLFWAPI void glfwWaylandMoveWindow(GLFWwindow* handle)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;
+
+    _GLFW_REQUIRE_INIT();
 
     if (!window || !window->wl.xdg.toplevel || !_glfw.wl.seat)
         return;
@@ -3339,6 +3341,8 @@ GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;
 
+    _GLFW_REQUIRE_INIT();
+
     if (!window || !window->wl.xdg.toplevel || !_glfw.wl.seat)
         return;
 
@@ -3347,12 +3351,14 @@ GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* handle, int edges)
 }
 
 
-// Fyne extension: restrict input to the visible window, so clicks on the
-// transparent shadow margin go through to the window below.
+// Wayland client-side decoration helper: restrict input to the visible window,
+// so clicks on the transparent shadow margin go through to the window below.
 GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int width, int height)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;
     struct wl_region* region;
+
+    _GLFW_REQUIRE_INIT();
 
     if (!window || !window->wl.surface)
         return;
@@ -3375,10 +3381,13 @@ GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* handle, int x, int y, int wid
 }
 
 
-// Fyne extension: bitmask of the edges the window is tiled against.
-GLFWAPI int glfwWaylandTiledEdges(GLFWwindow* handle)
+// Wayland client-side decoration helper: bitmask of the edges the window is
+// tiled against.
+GLFWAPI int glfwWaylandGetTiledEdges(GLFWwindow* handle)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;
+
+    _GLFW_REQUIRE_INIT_OR_RETURN(0);
 
     if (!window)
         return 0;

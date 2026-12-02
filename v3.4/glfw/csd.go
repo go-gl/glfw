@@ -1,7 +1,7 @@
 package glfw
 
-// Resize edges for RequestWindowResize, matching the xdg_toplevel resize edge
-// values used by the Wayland backend.
+// Resize edges for RequestWindowResize. They match the xdg_toplevel resize
+// edge values and are only meaningful with the Wayland backend.
 const (
 	ResizeEdgeNone        = 0
 	ResizeEdgeTop         = 1
@@ -14,7 +14,8 @@ const (
 	ResizeEdgeBottomRight = 10
 )
 
-// Tiled edges, matching the xdg_toplevel values.
+// Tiled edges returned by TiledEdges. They match the xdg_toplevel tiled state
+// values and are only meaningful with the Wayland backend.
 const (
 	TiledEdgeTop    = 1
 	TiledEdgeBottom = 2
