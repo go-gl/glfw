@@ -531,6 +531,77 @@ GLFWAPI struct wl_output* glfwGetWaylandMonitor(GLFWmonitor* monitor);
  *  @ingroup native
  */
 GLFWAPI struct wl_surface* glfwGetWaylandWindow(GLFWwindow* window);
+
+/*! @brief Starts an interactive move of the specified window.
+ *
+ *  This is a Wayland client-side decoration helper.  It uses the serial of the
+ *  last pointer press, so it must be called from a pointer button handler.
+ *
+ *  @param[in] window The window to move.
+ *
+ *  @errors Possible errors include @ref GLFW_NOT_INITIALIZED.
+ *
+ *  @thread_safety This function must only be called from the main thread.
+ *
+ *  @ingroup native
+ */
+GLFWAPI void glfwWaylandMoveWindow(GLFWwindow* window);
+
+/*! @brief Starts an interactive resize of the specified window.
+ *
+ *  This is a Wayland client-side decoration helper.  It uses the serial of the
+ *  last pointer press, so it must be called from a pointer button handler.
+ *
+ *  @param[in] window The window to resize.
+ *  @param[in] edges Bitwise OR of the resize edges: 1 for top, 2 for bottom,
+ *  4 for left and 8 for right.  Diagonal edges combine two values.
+ *
+ *  @errors Possible errors include @ref GLFW_NOT_INITIALIZED.
+ *
+ *  @thread_safety This function must only be called from the main thread.
+ *
+ *  @ingroup native
+ */
+GLFWAPI void glfwWaylandResizeWindow(GLFWwindow* window, int edges);
+
+/*! @brief Sets the input region of the specified window.
+ *
+ *  This is a Wayland client-side decoration helper.  Pointer events outside
+ *  the region are passed to the surface below, which is useful when the window
+ *  draws a transparent shadow margin around its visible content.  A zero or
+ *  negative @p width or @p height resets the input region to the whole surface.
+ *
+ *  @param[in] window The window whose input region to set.
+ *  @param[in] x The x coordinate of the region, in surface coordinates.
+ *  @param[in] y The y coordinate of the region, in surface coordinates.
+ *  @param[in] width The width of the region, in surface coordinates.
+ *  @param[in] height The height of the region, in surface coordinates.
+ *
+ *  @errors Possible errors include @ref GLFW_NOT_INITIALIZED.
+ *
+ *  @thread_safety This function must only be called from the main thread.
+ *
+ *  @ingroup native
+ */
+GLFWAPI void glfwWaylandSetInputRegion(GLFWwindow* window, int x, int y, int width, int height);
+
+/*! @brief Returns the edges the specified window is tiled against.
+ *
+ *  This is a Wayland client-side decoration helper.  The return value is a
+ *  bitwise OR of 1 for top, 2 for bottom, 4 for left and 8 for right, or zero
+ *  when the window is floating.  A compositor that only implements version 1
+ *  of xdg-shell never reports a tiled edge.
+ *
+ *  @param[in] window The window to query.
+ *  @return The tiled edges of the window, or zero.
+ *
+ *  @errors Possible errors include @ref GLFW_NOT_INITIALIZED.
+ *
+ *  @thread_safety This function must only be called from the main thread.
+ *
+ *  @ingroup native
+ */
+GLFWAPI int glfwWaylandGetTiledEdges(GLFWwindow* window);
 #endif
 
 #if defined(GLFW_EXPOSE_NATIVE_EGL)
