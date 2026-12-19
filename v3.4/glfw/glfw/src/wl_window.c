@@ -134,7 +134,7 @@ static int createAnonymousFile(off_t size)
     // posix_fallocate does not work on SHM descriptors
     ret = ftruncate(fd, size);
 #else
-    ret = posix_fallocate(fd, 0, size);
+    ret = ftruncate(fd, size) == 0 ? 0 : errno;
 #endif
     if (ret != 0)
     {
