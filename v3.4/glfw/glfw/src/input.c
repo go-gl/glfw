@@ -861,6 +861,20 @@ GLFWAPI GLFWcursor* glfwCreateCursor(const GLFWimage* image, int xhot, int yhot)
     return (GLFWcursor*) cursor;
 }
 
+GLFWAPI GLFWcursor* glfwCreateCursorScaled(const GLFWimage* image, int xhot, int yhot, float scale)
+{
+    GLFWcursor* cursor;
+
+    _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
+
+    if (scale <= 0.f)
+        scale = 1.f;
+    _glfw.cursorScale = scale;
+    cursor = glfwCreateCursor(image, xhot, yhot);
+    _glfw.cursorScale = 1.f;
+    return cursor;
+}
+
 GLFWAPI GLFWcursor* glfwCreateStandardCursor(int shape)
 {
     _GLFWcursor* cursor;

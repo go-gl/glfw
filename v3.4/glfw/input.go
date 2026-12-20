@@ -521,6 +521,23 @@ func CreateCursor(img image.Image, xhot, yhot int) *Cursor {
 	return &Cursor{c}
 }
 
+// CreateCursorScaled is like [CreateCursor], except that the image has
+// the given number of pixels per screen coordinate, as for a cursor image
+// at the resolution of a Retina display (a scale of 2), and the hotspot is
+// in pixels of the image. The scale is only used on macOS, where cursors
+// are in screen coordinates; the other platforms show the image at its
+// size in pixels.
+func CreateCursorScaled(img image.Image, xhot, yhot int, scale float32) *Cursor {
+	imgC, free := imageToGLFW(img)
+
+	c := C.glfwCreateCursorScaled(&imgC, C.int(xhot), C.int(yhot), C.float(scale))
+
+	free()
+	panicError()
+
+	return &Cursor{c}
+}
+
 // CreateStandardCursor returns a cursor with a standard shape,
 // that can be set for a window with SetCursor.
 func CreateStandardCursor(shape StandardCursor) *Cursor {
