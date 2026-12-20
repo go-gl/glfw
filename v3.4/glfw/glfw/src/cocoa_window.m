@@ -1735,11 +1735,15 @@ GLFWbool _glfwCreateCursorCocoa(_GLFWcursor* cursor,
 
     memcpy([rep bitmapData], image->pixels, image->width * image->height * 4);
 
-    native = [[NSImage alloc] initWithSize:NSMakeSize(image->width, image->height)];
+    // the image has cursorScale pixels per point (glfwCreateCursorScaled)
+    const float scale = _glfw.cursorScale > 0.f ? _glfw.cursorScale : 1.f;
+    const NSSize size = NSMakeSize(image->width / scale, image->height / scale);
+    [rep setSize:size];
+    native = [[NSImage alloc] initWithSize:size];
     [native addRepresentation:rep];
 
     cursor->ns.object = [[NSCursor alloc] initWithImage:native
-                                                hotSpot:NSMakePoint(xhot, yhot)];
+                                                hotSpot:NSMakePoint(xhot / scale, yhot / scale)];
 
     [native release];
     [rep release];

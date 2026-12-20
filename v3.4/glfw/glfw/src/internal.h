@@ -770,6 +770,9 @@ struct _GLFWlibrary
 
     _GLFWerror*         errorListHead;
     _GLFWcursor*        cursorListHead;
+    // cursorScale is the scale of the image of the cursor being created
+    // (see glfwCreateCursorScaled), which is 1 otherwise.
+    float               cursorScale;
     _GLFWwindow*        windowListHead;
 
     _GLFWmonitor**      monitors;

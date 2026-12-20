@@ -5045,6 +5045,19 @@ GLFWAPI void glfwSetCursorPos(GLFWwindow* window, double xpos, double ypos);
  */
 GLFWAPI GLFWcursor* glfwCreateCursor(const GLFWimage* image, int xhot, int yhot);
 
+/*! @brief Creates a custom cursor with an image of a given scale.
+ *
+ *  This is like @ref glfwCreateCursor, except that the image has the given
+ *  number of pixels per screen coordinate, as for a cursor image at the
+ *  resolution of a Retina display (a scale of 2), and the hotspot is in
+ *  pixels of the image. The scale is only used on macOS, where the cursor
+ *  is in screen coordinates; the other platforms show the image at its
+ *  size in pixels.
+ *
+ *  This function is an addition of the Cogent Core fork of GLFW.
+ */
+GLFWAPI GLFWcursor* glfwCreateCursorScaled(const GLFWimage* image, int xhot, int yhot, float scale);
+
 /*! @brief Creates a cursor with a standard shape.
  *
  *  Returns a cursor with a standard shape, that can be set for a window with
