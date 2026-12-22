@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <math.h>
 #include <assert.h>
 #include <unistd.h>
 #include <string.h>
@@ -277,6 +278,169 @@ static void destroyFallbackDecorations(_GLFWwindow* window)
     destroyFallbackEdge(&window->wl.fallback.bottom);
 }
 
+// The shadow of an undecorated window (see glfwSetWindowShadow) is made of
+// eight subsurfaces below that of the window: its corners and edges. They are
+// parts of one image of the shadow of a small window, with the edges
+// stretched to the size of the window. The corners extend below the window,
+// as it can have rounded ones.
+
+// how far the shadow extends outside of the window
+#define GLFW_SHADOW_MARGIN 24
+// how far the corners of the shadow extend inside of the window
+#define GLFW_SHADOW_INSET 24
+// the middle of the image, which is the same along the edges
+#define GLFW_SHADOW_MIDDLE 4
+// the standard deviation of the blur
+#define GLFW_SHADOW_SIGMA 8.f
+// how far the shadow is below the window
+#define GLFW_SHADOW_OFFSET 3.f
+#define GLFW_SHADOW_ALPHA 0.4f
+
+// Returns the amount of the shadow of a window at the given distance inside
+// of one of its edges
+static float shadowEdge(float inside)
+{
+    return 0.5f * (1.f + erff(inside / (GLFW_SHADOW_SIGMA * sqrtf(2.f))));
+}
+
+static struct wl_buffer* createShadowBuffer(void)
+{
+    const int size = 2 * (GLFW_SHADOW_MARGIN + GLFW_SHADOW_INSET) + GLFW_SHADOW_MIDDLE;
+    unsigned char* pixels = _glfw_calloc(size * size, 4);
+    if (!pixels)
+        return NULL;
+
+    for (int y = 0;  y < size;  y++)
+    {
+        const float top = y + 0.5f - GLFW_SHADOW_MARGIN - GLFW_SHADOW_OFFSET;
+        const float bottom = size - GLFW_SHADOW_MARGIN + GLFW_SHADOW_OFFSET - (y + 0.5f);
+        const float vertical = shadowEdge(fminf(top, bottom));
+
+        for (int x = 0;  x < size;  x++)
+        {
+            const float side = _glfw_min(x, size - 1 - x) + 0.5f - GLFW_SHADOW_MARGIN;
+            pixels[(y * size + x) * 4 + 3] = (unsigned char)
+                (255.f * GLFW_SHADOW_ALPHA * vertical * shadowEdge(side) + 0.5f);
+        }
+    }
+
+    const GLFWimage image = { size, size, pixels };
+    struct wl_buffer* buffer = createShmBuffer(&image);
+    _glfw_free(pixels);
+    return buffer;
+}
+
+static void destroyShadow(_GLFWwindow* window)
+{
+    for (int i = 0;  i < 8;  i++)
+        destroyFallbackEdge(&window->wl.shadow.parts[i]);
+}
+
+// Creates, updates or removes the shadow for the current size and state of the
+// window. The subsurfaces are synchronized with the surface of the window, so
+// that this applies with its next commit, with the frame of the same size.
+static void updateShadow(_GLFWwindow* window)
+{
+    if (!window->wl.libdecor.frame && !window->wl.xdg.surface)
+        return;
+
+    if (!window->wl.shadow.enabled || window->decorated || window->monitor ||
+        window->wl.maximized || window->wl.fullscreen)
+    {
+        destroyShadow(window);
+    }
+    else
+    {
+        if (!window->wl.shadow.buffer)
+            window->wl.shadow.buffer = createShadowBuffer();
+        if (!window->wl.shadow.buffer)
+            return;
+
+        const int margin = GLFW_SHADOW_MARGIN;
+        const int width = window->wl.width;
+        const int height = window->wl.height;
+        const int insetX = _glfw_min(GLFW_SHADOW_INSET, width / 2);
+        const int insetY = _glfw_min(GLFW_SHADOW_INSET, height / 2);
+        const int size = 2 * (margin + GLFW_SHADOW_INSET) + GLFW_SHADOW_MIDDLE;
+
+        // position and size of the columns and rows, in the window and in the
+        // image, using the inside of the middle of the image so that scaling
+        // it does not include what is next to it
+        const int xs[3] = { -margin, insetX, width - insetX };
+        const int ys[3] = { -margin, insetY, height - insetY };
+        const int ws[3] = { margin + insetX, width - 2 * insetX, margin + insetX };
+        const int hs[3] = { margin + insetY, height - 2 * insetY, margin + insetY };
+        const int middle = (size - GLFW_SHADOW_MIDDLE) / 2 + 1;
+        const int sxs[3] = { 0, middle, size - margin - insetX };
+        const int sys[3] = { 0, middle, size - margin - insetY };
+        const int sws[3] = { ws[0], GLFW_SHADOW_MIDDLE - 2, ws[2] };
+        const int shs[3] = { hs[0], GLFW_SHADOW_MIDDLE - 2, hs[2] };
+
+        for (int i = 0;  i < 8;  i++)
+        {
+            const int cell = i < 4 ? i : i + 1;
+            const int col = cell % 3;
+            const int row = cell / 3;
+            _GLFWfallbackEdgeWayland* part = &window->wl.shadow.parts[i];
+
+            if (ws[col] <= 0 || hs[row] <= 0)
+            {
+                destroyFallbackEdge(part);
+                continue;
+            }
+
+            if (!part->surface)
+            {
+                part->surface = wl_compositor_create_surface(_glfw.wl.compositor);
+                part->subsurface =
+                    wl_subcompositor_get_subsurface(_glfw.wl.subcompositor,
+                                                    part->surface,
+                                                    window->wl.surface);
+                wl_subsurface_place_below(part->subsurface, window->wl.surface);
+                part->viewport = wp_viewporter_get_viewport(_glfw.wl.viewporter,
+                                                            part->surface);
+                wl_surface_attach(part->surface, window->wl.shadow.buffer, 0, 0);
+                wl_surface_damage(part->surface, 0, 0, INT32_MAX, INT32_MAX);
+
+                // input goes to what is below the shadow
+                struct wl_region* region =
+                    wl_compositor_create_region(_glfw.wl.compositor);
+                wl_surface_set_input_region(part->surface, region);
+                wl_region_destroy(region);
+            }
+
+            wl_subsurface_set_position(part->subsurface, xs[col], ys[row]);
+            wp_viewport_set_source(part->viewport,
+                                   wl_fixed_from_int(sxs[col]),
+                                   wl_fixed_from_int(sys[row]),
+                                   wl_fixed_from_int(sws[col]),
+                                   wl_fixed_from_int(shs[row]));
+            wp_viewport_set_destination(part->viewport, ws[col], hs[row]);
+            wl_surface_commit(part->surface);
+        }
+    }
+
+    // The geometry of the window includes its subsurfaces unless it is set,
+    // and cannot be unset. libdecor sets it itself.
+    if (window->wl.xdg.surface && window->wl.shadow.buffer)
+    {
+        if (window->wl.fallback.decorations)
+        {
+            xdg_surface_set_window_geometry(window->wl.xdg.surface,
+                                            -GLFW_BORDER_SIZE,
+                                            -GLFW_CAPTION_HEIGHT,
+                                            window->wl.width + GLFW_BORDER_SIZE * 2,
+                                            window->wl.height + GLFW_CAPTION_HEIGHT +
+                                                GLFW_BORDER_SIZE);
+        }
+        else
+        {
+            xdg_surface_set_window_geometry(window->wl.xdg.surface, 0, 0,
+                                            window->wl.width, window->wl.height);
+        }
+    }
+}
+
 static void xdgDecorationHandleConfigure(void* userData,
                                          struct zxdg_toplevel_decoration_v1* decoration,
                                          uint32_t mode)
@@ -386,6 +550,8 @@ static GLFWbool resizeWindow(_GLFWwindow* window, int width, int height)
                                     GLFW_BORDER_SIZE);
         wl_surface_commit(window->wl.fallback.bottom.surface);
     }
+
+    updateShadow(window);
 
     return GLFW_TRUE;
 }
@@ -648,6 +814,8 @@ static void xdgSurfaceHandleConfigure(void* userData,
 
     window->wl.fullscreen = window->wl.pending.fullscreen;
 
+    updateShadow(window);
+
     int width  = window->wl.pending.width;
     int height = window->wl.pending.height;
 
@@ -752,6 +920,8 @@ void libdecorFrameHandleConfigure(struct libdecor_frame* frame,
     }
 
     window->wl.fullscreen = fullscreen;
+
+    updateShadow(window);
 
     GLFWbool damaged = GLFW_FALSE;
 
@@ -1000,6 +1170,7 @@ static GLFWbool createShellObjects(_GLFWwindow* window)
 static void destroyShellObjects(_GLFWwindow* window)
 {
     destroyFallbackDecorations(window);
+    destroyShadow(window);
 
     if (window->wl.libdecor.frame)
         libdecor_frame_unref(window->wl.libdecor.frame);
@@ -2208,6 +2379,9 @@ void _glfwDestroyWindowWayland(_GLFWwindow* window)
     if (window->wl.fallback.buffer)
         wl_buffer_destroy(window->wl.fallback.buffer);
 
+    if (window->wl.shadow.buffer)
+        wl_buffer_destroy(window->wl.shadow.buffer);
+
     if (window->wl.egl.window)
         wl_egl_window_destroy(window->wl.egl.window);
 
@@ -2596,6 +2770,21 @@ void _glfwSetWindowDecoratedWayland(_GLFWwindow* window, GLFWbool enabled)
         else
             destroyFallbackDecorations(window);
     }
+
+    updateShadow(window);
+}
+
+void _glfwSetWindowShadowWayland(_GLFWwindow* window, GLFWbool enabled)
+{
+    if (!_glfw.wl.viewporter || !_glfw.wl.subcompositor)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "Wayland: The compositor does not support the window shadow");
+        return;
+    }
+
+    window->wl.shadow.enabled = enabled;
+    updateShadow(window);
 }
 
 void _glfwSetWindowFloatingWayland(_GLFWwindow* window, GLFWbool enabled)

@@ -680,6 +680,25 @@ func (w *Window) Maximize() {
 	C.glfwMaximizeWindow(w.data)
 }
 
+// SetShadow sets whether an undecorated window has a shadow around it, which
+// is outside of the window: it does not affect the size of the window, and
+// gets no input. It is not shown while the window is decorated, maximized or
+// full screen. It is off by default, and a change shows with the next frame
+// that is drawn in the window.
+//
+// It is only supported on Wayland, where the compositor does not draw the
+// shadow of a window. It gives an error on other platforms.
+//
+// This function may only be called from the main thread.
+func (w *Window) SetShadow(enabled bool) error {
+	value := C.int(False)
+	if enabled {
+		value = C.int(True)
+	}
+	C.glfwSetWindowShadow(w.data, value)
+	return acceptError(featureUnavailable)
+}
+
 // Restore restores the window, if it was previously iconified/minimized. If it
 // is a full screen window, the resolution chosen for the window is restored on
 // the selected monitor. If the window is already restored, this function does

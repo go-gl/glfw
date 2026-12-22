@@ -413,6 +413,14 @@ typedef struct _GLFWwindowWayland
         _GLFWfallbackEdgeWayland    top, left, right, bottom;
         struct wl_surface*          focus;
     } fallback;
+
+    // see glfwSetWindowShadow
+    struct {
+        GLFWbool                    enabled;
+        struct wl_buffer*           buffer;
+        // the corners and edges, by row, without the one of the window itself
+        _GLFWfallbackEdgeWayland    parts[8];
+    } shadow;
 } _GLFWwindowWayland;
 
 // Wayland-specific global data
@@ -628,6 +636,7 @@ void _glfwGetWindowContentScaleWayland(_GLFWwindow* window, float* xscale, float
 void _glfwIconifyWindowWayland(_GLFWwindow* window);
 void _glfwRestoreWindowWayland(_GLFWwindow* window);
 void _glfwMaximizeWindowWayland(_GLFWwindow* window);
+void _glfwSetWindowShadowWayland(_GLFWwindow* window, GLFWbool enabled);
 void _glfwShowWindowWayland(_GLFWwindow* window);
 void _glfwHideWindowWayland(_GLFWwindow* window);
 void _glfwRequestWindowAttentionWayland(_GLFWwindow* window);

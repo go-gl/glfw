@@ -813,6 +813,23 @@ GLFWAPI void glfwMaximizeWindow(GLFWwindow* handle)
     _glfw.platform.maximizeWindow(window);
 }
 
+GLFWAPI void glfwSetWindowShadow(GLFWwindow* handle, int enabled)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    _GLFW_REQUIRE_INIT();
+
+    if (!_glfw.platform.setWindowShadow)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support setting the window shadow");
+        return;
+    }
+
+    _glfw.platform.setWindowShadow(window, enabled ? GLFW_TRUE : GLFW_FALSE);
+}
+
 GLFWAPI void glfwShowWindow(GLFWwindow* handle)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;

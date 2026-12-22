@@ -3875,6 +3875,19 @@ GLFWAPI void glfwRestoreWindow(GLFWwindow* window);
  */
 GLFWAPI void glfwMaximizeWindow(GLFWwindow* window);
 
+/*! @brief Sets whether an undecorated window has a shadow around it.
+ *
+ *  The shadow is outside of the window, and does not affect its size or its
+ *  content area, and it gets no input. It is not shown while the window is
+ *  decorated, maximized or full screen. It is off by default, and a change
+ *  shows with the next frame that is drawn in the window.
+ *
+ *  It is only supported on Wayland, where the compositor does not draw the
+ *  shadow of a window: it emits @ref GLFW_FEATURE_UNAVAILABLE on the other
+ *  platforms, and on compositors without the protocols that it needs.
+ */
+GLFWAPI void glfwSetWindowShadow(GLFWwindow* window, int enabled);
+
 /*! @brief Makes the specified window visible.
  *
  *  This function makes the specified window visible if it was previously
