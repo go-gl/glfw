@@ -680,6 +680,33 @@ func (w *Window) Maximize() {
 	C.glfwMaximizeWindow(w.data)
 }
 
+// StartMove starts an interactive move of the window by the window manager,
+// which moves the window with the mouse until the mouse button is released,
+// as when dragging its title bar. It must be called while a mouse button
+// that was pressed in the window is down. The window gets no more events of
+// the mouse until the end of the move, and the pressed mouse buttons are
+// released for it when the move starts.
+//
+// It is only supported on Wayland, where windows cannot be moved with
+// [Window.SetPos]. It gives an error on other platforms.
+//
+// This function may only be called from the main thread.
+func (w *Window) StartMove() error {
+	C.glfwStartWindowMove(w.data)
+	return acceptError(featureUnavailable)
+}
+
+// StartResize is like [Window.StartMove], for resizing the window by the
+// edges in the given direction: a negative xdir is the left edge, and a
+// positive one the right edge, and a negative ydir is the top edge, and a
+// positive one the bottom edge. It does nothing if both are zero.
+//
+// This function may only be called from the main thread.
+func (w *Window) StartResize(xdir, ydir int) error {
+	C.glfwStartWindowResize(w.data, C.int(xdir), C.int(ydir))
+	return acceptError(featureUnavailable)
+}
+
 // Restore restores the window, if it was previously iconified/minimized. If it
 // is a full screen window, the resolution chosen for the window is restored on
 // the selected monitor. If the window is already restored, this function does

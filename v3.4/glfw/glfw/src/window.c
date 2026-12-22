@@ -813,6 +813,46 @@ GLFWAPI void glfwMaximizeWindow(GLFWwindow* handle)
     _glfw.platform.maximizeWindow(window);
 }
 
+GLFWAPI void glfwStartWindowMove(GLFWwindow* handle)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    _GLFW_REQUIRE_INIT();
+
+    if (!_glfw.platform.startWindowMove)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support starting a window move");
+        return;
+    }
+
+    if (window->monitor)
+        return;
+
+    _glfw.platform.startWindowMove(window);
+}
+
+GLFWAPI void glfwStartWindowResize(GLFWwindow* handle, int xdir, int ydir)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+
+    _GLFW_REQUIRE_INIT();
+
+    if (!_glfw.platform.startWindowResize)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support starting a window resize");
+        return;
+    }
+
+    if (window->monitor || !window->resizable || (xdir == 0 && ydir == 0))
+        return;
+
+    _glfw.platform.startWindowResize(window, xdir, ydir);
+}
+
 GLFWAPI void glfwShowWindow(GLFWwindow* handle)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;

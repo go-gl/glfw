@@ -3875,6 +3875,33 @@ GLFWAPI void glfwRestoreWindow(GLFWwindow* window);
  */
 GLFWAPI void glfwMaximizeWindow(GLFWwindow* window);
 
+/*! @brief Starts an interactive move of the window by the window manager.
+ *
+ *  This makes the window manager move the window with the mouse until the
+ *  mouse button is released, as when dragging its title bar. It must be
+ *  called while a mouse button that was pressed in the window is down. The
+ *  window gets no more events of the mouse until the end of the move, and
+ *  the pressed mouse buttons are released for it when the move starts.
+ *
+ *  It is only supported on Wayland, where windows cannot be moved with
+ *  @ref glfwSetWindowPos: it emits @ref GLFW_FEATURE_UNAVAILABLE on the
+ *  other platforms.
+ *
+ *  This function is not in GLFW itself: it is an addition of the Go bindings.
+ */
+GLFWAPI void glfwStartWindowMove(GLFWwindow* window);
+
+/*! @brief Starts an interactive resize of the window by the window manager.
+ *
+ *  This is like @ref glfwStartWindowMove, for resizing the window by the
+ *  edges in the given direction: a negative xdir is the left edge, and a
+ *  positive one the right edge, and a negative ydir is the top edge, and a
+ *  positive one the bottom edge. It does nothing if both are zero.
+ *
+ *  This function is not in GLFW itself: it is an addition of the Go bindings.
+ */
+GLFWAPI void glfwStartWindowResize(GLFWwindow* window, int xdir, int ydir);
+
 /*! @brief Makes the specified window visible.
  *
  *  This function makes the specified window visible if it was previously
