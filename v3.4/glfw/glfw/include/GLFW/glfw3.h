@@ -3875,6 +3875,18 @@ GLFWAPI void glfwRestoreWindow(GLFWwindow* window);
  */
 GLFWAPI void glfwMaximizeWindow(GLFWwindow* window);
 
+/*! @brief Gives the specified window the focus with an activation token.
+ *
+ *  This is like @ref glfwFocusWindow, with a token of the XDG activation
+ *  protocol that another program gave the application, as when the user clicks
+ *  one of its notifications. A Wayland compositor otherwise only lets an
+ *  application that already has the focus give it to a window.
+ *
+ *  It is only supported on Wayland: it emits @ref GLFW_FEATURE_UNAVAILABLE on
+ *  the other platforms, and on compositors without the protocol.
+ */
+GLFWAPI void glfwActivateWindow(GLFWwindow* window, const char* token);
+
 /*! @brief Makes the specified window visible.
  *
  *  This function makes the specified window visible if it was previously

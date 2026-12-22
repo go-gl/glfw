@@ -813,6 +813,24 @@ GLFWAPI void glfwMaximizeWindow(GLFWwindow* handle)
     _glfw.platform.maximizeWindow(window);
 }
 
+GLFWAPI void glfwActivateWindow(GLFWwindow* handle, const char* token)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+    assert(token != NULL);
+
+    _GLFW_REQUIRE_INIT();
+
+    if (!_glfw.platform.activateWindow)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support activation tokens");
+        return;
+    }
+
+    _glfw.platform.activateWindow(window, token);
+}
+
 GLFWAPI void glfwShowWindow(GLFWwindow* handle)
 {
     _GLFWwindow* window = (_GLFWwindow*) handle;

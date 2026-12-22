@@ -680,6 +680,21 @@ func (w *Window) Maximize() {
 	C.glfwMaximizeWindow(w.data)
 }
 
+// Activate is like [Window.Focus], with a token of the XDG activation protocol
+// that another program gave the app, as when the user clicks one of its
+// notifications. A Wayland compositor otherwise only lets an app that already
+// has the focus give it to a window.
+//
+// It is only supported on Wayland. It gives an error on other platforms.
+//
+// This function may only be called from the main thread.
+func (w *Window) Activate(token string) error {
+	t := C.CString(token)
+	defer C.free(unsafe.Pointer(t))
+	C.glfwActivateWindow(w.data, t)
+	return acceptError(featureUnavailable)
+}
+
 // Restore restores the window, if it was previously iconified/minimized. If it
 // is a full screen window, the resolution chosen for the window is restored on
 // the selected monitor. If the window is already restored, this function does

@@ -628,6 +628,7 @@ void _glfwGetWindowContentScaleWayland(_GLFWwindow* window, float* xscale, float
 void _glfwIconifyWindowWayland(_GLFWwindow* window);
 void _glfwRestoreWindowWayland(_GLFWwindow* window);
 void _glfwMaximizeWindowWayland(_GLFWwindow* window);
+void _glfwActivateWindowWayland(_GLFWwindow* window, const char* token);
 void _glfwShowWindowWayland(_GLFWwindow* window);
 void _glfwHideWindowWayland(_GLFWwindow* window);
 void _glfwRequestWindowAttentionWayland(_GLFWwindow* window);

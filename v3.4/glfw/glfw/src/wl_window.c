@@ -2496,6 +2496,18 @@ void _glfwFocusWindowWayland(_GLFWwindow* window)
     xdg_activation_token_v1_commit(window->wl.activationToken);
 }
 
+void _glfwActivateWindowWayland(_GLFWwindow* window, const char* token)
+{
+    if (!_glfw.wl.activationManager)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "Wayland: The compositor does not support activation tokens");
+        return;
+    }
+
+    xdg_activation_v1_activate(_glfw.wl.activationManager, token, window->wl.surface);
+}
+
 void _glfwSetWindowMonitorWayland(_GLFWwindow* window,
                                   _GLFWmonitor* monitor,
                                   int xpos, int ypos,
