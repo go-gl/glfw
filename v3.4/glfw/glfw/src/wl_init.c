@@ -145,7 +145,8 @@ static void registryHandleGlobal(void* userData,
         {
             _glfw.wl.dataDeviceManager =
                 wl_registry_bind(registry, name,
-                                 &wl_data_device_manager_interface, 1);
+                                 &wl_data_device_manager_interface,
+                                 _glfw_min(version, 3));
         }
     }
     else if (strcmp(interface, "xdg_wm_base") == 0)
@@ -482,6 +483,8 @@ GLFWbool _glfwConnectWayland(int platformID, _GLFWplatform* platform)
         .iconifyWindow = _glfwIconifyWindowWayland,
         .restoreWindow = _glfwRestoreWindowWayland,
         .maximizeWindow = _glfwMaximizeWindowWayland,
+        .startDrag = _glfwStartDragWayland,
+        .dragAccepted = _glfwDragAcceptedWayland,
         .showWindow = _glfwShowWindowWayland,
         .hideWindow = _glfwHideWindowWayland,
         .requestWindowAttention = _glfwRequestWindowAttentionWayland,
@@ -938,8 +941,13 @@ void _glfwTerminateWayland(void)
         _glfw.wl.cursor.handle = NULL;
     }
 
+    _glfwEndDragWayland();
+
     for (unsigned int i = 0; i < _glfw.wl.offerCount; i++)
+    {
+        _glfwFreeOfferTypesWayland(&_glfw.wl.offers[i]);
         wl_data_offer_destroy(_glfw.wl.offers[i].offer);
+    }
 
     _glfw_free(_glfw.wl.offers);
 

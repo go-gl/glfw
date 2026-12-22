@@ -337,7 +337,16 @@ typedef struct _GLFWofferWayland
     struct wl_data_offer*       offer;
     GLFWbool                    text_plain_utf8;
     GLFWbool                    text_uri_list;
+    char**                      types;
+    unsigned int                typeCount;
 } _GLFWofferWayland;
+
+typedef struct _GLFWdragItemWayland
+{
+    char*                       type;
+    void*                       data;
+    size_t                      size;
+} _GLFWdragItemWayland;
 
 typedef struct _GLFWscaleWayland
 {
@@ -447,6 +456,24 @@ typedef struct _GLFWlibraryWayland
     struct wl_data_offer*       dragOffer;
     _GLFWwindow*                dragFocus;
     uint32_t                    dragSerial;
+    // The type of the drag for the drag callback of the window that it is
+    // over, or NULL if it is for its file drop callback
+    char*                       dragType;
+
+    // The drag from a window of this application, until it is finished
+    struct
+    {
+        struct wl_data_source*  source;
+        _GLFWwindow*            window;
+        // Whether the compositor has the pointer, until the drop
+        GLFWbool                grabbed;
+        GLFWbool                accepted;
+        _GLFWdragItemWayland*   items;
+        int                     itemCount;
+        struct wl_surface*      icon;
+        struct wp_viewport*     iconViewport;
+        struct wl_buffer*       iconBuffer;
+    } drag;
 
     const char*                 tag;
 
@@ -457,6 +484,7 @@ typedef struct _GLFWlibraryWayland
     int                         cursorTimerfd;
     uint32_t                    serial;
     uint32_t                    pointerEnterSerial;
+    uint32_t                    buttonPressSerial;
 
     int                         keyRepeatTimerfd;
     int32_t                     keyRepeatRate;
@@ -628,6 +656,10 @@ void _glfwGetWindowContentScaleWayland(_GLFWwindow* window, float* xscale, float
 void _glfwIconifyWindowWayland(_GLFWwindow* window);
 void _glfwRestoreWindowWayland(_GLFWwindow* window);
 void _glfwMaximizeWindowWayland(_GLFWwindow* window);
+GLFWbool _glfwStartDragWayland(_GLFWwindow* window, const GLFWdragdata* items, int count, const GLFWimage* image);
+GLFWbool _glfwDragAcceptedWayland(void);
+void _glfwEndDragWayland(void);
+void _glfwFreeOfferTypesWayland(_GLFWofferWayland* offer);
 void _glfwShowWindowWayland(_GLFWwindow* window);
 void _glfwHideWindowWayland(_GLFWwindow* window);
 void _glfwRequestWindowAttentionWayland(_GLFWwindow* window);

@@ -1968,6 +1968,35 @@ typedef void (* GLFWcharmodsfun)(GLFWwindow* window, unsigned int codepoint, int
  */
 typedef void (* GLFWdropfun)(GLFWwindow* window, int path_count, const char* paths[]);
 
+/*! @brief The drag moved over the window, or entered it. */
+#define GLFW_DRAG_MOVE              1
+/*! @brief The drag left the window, or was canceled, without a drop. */
+#define GLFW_DRAG_LEAVE             2
+/*! @brief The data of the drag was dropped on the window. */
+#define GLFW_DRAG_DROP              3
+
+/*! @brief The function pointer type for drag callbacks.
+ *
+ *  This is the function pointer type for drag callbacks, for a drag of data
+ *  over a window.
+ *
+ *  @param[in] window The window that the drag is over.
+ *  @param[in] event One of @ref GLFW_DRAG_MOVE, @ref GLFW_DRAG_LEAVE and
+ *  @ref GLFW_DRAG_DROP.
+ *  @param[in] xpos The x-coordinate of the drag, as for the cursor position.
+ *  @param[in] ypos The y-coordinate of the drag, as for the cursor position.
+ *  @param[in] own Whether the drag was started by @ref glfwStartDrag in this
+ *  application.
+ *  @param[in] type The MIME type of the data, of those given to
+ *  @ref glfwSetDragCallback.
+ *  @param[in] data The data for @ref GLFW_DRAG_DROP, or `NULL`.
+ *  @param[in] size The size of the data in bytes.
+ *
+ *  @pointer_lifetime The type and the data are valid until the callback
+ *  function returns.
+ */
+typedef void (* GLFWdragfun)(GLFWwindow* window, int event, double xpos, double ypos, int own, const char* type, const void* data, int size);
+
 /*! @brief The function pointer type for monitor configuration callbacks.
  *
  *  This is the function pointer type for monitor configuration callbacks.
@@ -5450,6 +5479,68 @@ GLFWAPI GLFWscrollfun glfwSetScrollCallback(GLFWwindow* window, GLFWscrollfun ca
  *  @ingroup input
  */
 GLFWAPI GLFWdropfun glfwSetDropCallback(GLFWwindow* window, GLFWdropfun callback);
+
+/*! @brief Data for a drag, of one MIME type.
+ */
+typedef struct GLFWdragdata
+{
+    /*! The MIME type of the data.
+     */
+    const char* type;
+    /*! The data.
+     */
+    const void* data;
+    /*! The size of the data in bytes.
+     */
+    int size;
+} GLFWdragdata;
+
+/*! @brief Sets the drag callback, for drags of data over the window.
+ *
+ *  The callback is called while data with one of the given MIME types is
+ *  dragged over the window, and when it is dropped, from this or another
+ *  application. The data is of the first of the types that the drag has. The
+ *  cursor position callback is not called during such a drag. Files with a
+ *  type that is not given still go to the callback of
+ *  @ref glfwSetDropCallback.
+ *
+ *  It is only supported on Wayland: it emits @ref GLFW_FEATURE_UNAVAILABLE on
+ *  the other platforms.
+ *
+ *  @param[in] window The window whose callback to set.
+ *  @param[in] callback The new callback, or `NULL` to remove it.
+ *  @param[in] types The MIME types, by preference. They are copied.
+ *  @param[in] count The number of types.
+ */
+GLFWAPI void glfwSetDragCallback(GLFWwindow* window, GLFWdragfun callback, const char** types, int count);
+
+/*! @brief Starts a drag of data from the window.
+ *
+ *  The data can then be dropped on the windows of this and other
+ *  applications, as a copy. This must be called while a mouse button that was
+ *  pressed in the window is down. The window gets no events of the mouse
+ *  until the drag ends, when it gets the release of the button, after any
+ *  drop on a window of this application.
+ *
+ *  It is only supported on Wayland: it emits @ref GLFW_FEATURE_UNAVAILABLE on
+ *  the other platforms.
+ *
+ *  @param[in] window The window that the drag is from.
+ *  @param[in] items The data, which is copied, in each of its MIME types.
+ *  @param[in] count The number of items.
+ *  @param[in] image The image to show with its top-left corner at the cursor,
+ *  in pixels of the framebuffer of the window, or `NULL`.
+ *  @return `GLFW_TRUE` if the drag was started, or `GLFW_FALSE` if no mouse
+ *  button is down, or an [error](@ref error_handling) occurred.
+ */
+GLFWAPI int glfwStartDrag(GLFWwindow* window, const GLFWdragdata* items, int count, const GLFWimage* image);
+
+/*! @brief Returns whether the last drag was dropped where it was accepted.
+ *
+ *  This is for the last drag of @ref glfwStartDrag, once the release of the
+ *  mouse button was sent. A drag that was canceled is not accepted.
+ */
+GLFWAPI int glfwDragAccepted(void);
 
 /*! @brief Returns whether the specified joystick is present.
  *

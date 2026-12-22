@@ -495,6 +495,9 @@ GLFWAPI void glfwDestroyWindow(GLFWwindow* handle)
         *prev = window->next;
     }
 
+    for (int i = 0;  i < window->dragTypeCount;  i++)
+        _glfw_free(window->dragTypes[i]);
+    _glfw_free(window->dragTypes);
     _glfw_free(window->title);
     _glfw_free(window);
 }

@@ -411,6 +411,21 @@ void _glfwInputDrop(_GLFWwindow* window, int count, const char** paths)
         window->callbacks.drop((GLFWwindow*) window, count, paths);
 }
 
+// Notifies shared code of a drag of data over a window, or of its drop
+//
+void _glfwInputDrag(_GLFWwindow* window, int event, double xpos, double ypos,
+                    GLFWbool own, const char* type, const void* data, int size)
+{
+    assert(window != NULL);
+    assert(type != NULL);
+
+    if (window->callbacks.drag)
+    {
+        window->callbacks.drag((GLFWwindow*) window, event, xpos, ypos,
+                               own, type, data, size);
+    }
+}
+
 // Notifies shared code of a joystick connection or disconnection
 //
 void _glfwInputJoystick(_GLFWjoystick* js, int event)
@@ -1025,6 +1040,72 @@ GLFWAPI GLFWdropfun glfwSetDropCallback(GLFWwindow* handle, GLFWdropfun cbfun)
     _GLFW_REQUIRE_INIT_OR_RETURN(NULL);
     _GLFW_SWAP(GLFWdropfun, window->callbacks.drop, cbfun);
     return cbfun;
+}
+
+GLFWAPI void glfwSetDragCallback(GLFWwindow* handle, GLFWdragfun cbfun,
+                                 const char** types, int count)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+    assert(count >= 0);
+    assert(types != NULL || count == 0);
+
+    _GLFW_REQUIRE_INIT();
+
+    if (!_glfw.platform.startDrag)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support the drag callback");
+        return;
+    }
+
+    for (int i = 0;  i < window->dragTypeCount;  i++)
+        _glfw_free(window->dragTypes[i]);
+    _glfw_free(window->dragTypes);
+    window->dragTypes = NULL;
+    window->dragTypeCount = 0;
+    window->callbacks.drag = cbfun;
+
+    if (!cbfun || !count)
+        return;
+
+    window->dragTypes = _glfw_calloc(count, sizeof(char*));
+    if (!window->dragTypes)
+        return;
+
+    for (int i = 0;  i < count;  i++)
+        window->dragTypes[i] = _glfw_strdup(types[i]);
+    window->dragTypeCount = count;
+}
+
+GLFWAPI int glfwStartDrag(GLFWwindow* handle, const GLFWdragdata* items,
+                          int count, const GLFWimage* image)
+{
+    _GLFWwindow* window = (_GLFWwindow*) handle;
+    assert(window != NULL);
+    assert(items != NULL);
+    assert(count > 0);
+
+    _GLFW_REQUIRE_INIT_OR_RETURN(GLFW_FALSE);
+
+    if (!_glfw.platform.startDrag)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "The platform does not support starting a drag");
+        return GLFW_FALSE;
+    }
+
+    return _glfw.platform.startDrag(window, items, count, image);
+}
+
+GLFWAPI int glfwDragAccepted(void)
+{
+    _GLFW_REQUIRE_INIT_OR_RETURN(GLFW_FALSE);
+
+    if (!_glfw.platform.dragAccepted)
+        return GLFW_FALSE;
+
+    return _glfw.platform.dragAccepted();
 }
 
 GLFWAPI int glfwJoystickPresent(int jid)

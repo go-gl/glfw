@@ -1301,7 +1301,10 @@ static void handleEvents(double* timeout)
 
 // Reads the specified data offer as the specified MIME type
 //
-static char* readDataOfferAsString(struct wl_data_offer* offer, const char* mimeType)
+// Returns the data of the offer, with a null terminator that is not part of its
+// size, which is stored if it is not NULL
+//
+static char* readDataOffer(struct wl_data_offer* offer, const char* mimeType, size_t* sizeOut)
 {
     int fds[2];
 
@@ -1360,7 +1363,38 @@ static char* readDataOfferAsString(struct wl_data_offer* offer, const char* mime
     close(fds[0]);
 
     string[length] = '\0';
+    if (sizeOut)
+        *sizeOut = length;
     return string;
+}
+
+// Sends the release of the mouse buttons that are down in the window, for when
+// the compositor took the pointer and does not send it
+//
+static void releaseMouseButtons(_GLFWwindow* window)
+{
+    for (int button = 0;  button <= GLFW_MOUSE_BUTTON_LAST;  button++)
+    {
+        if (window->mouseButtons[button] == GLFW_PRESS)
+        {
+            _glfwInputMouseClick(window, button, GLFW_RELEASE,
+                                 _glfw.wl.xkb.modifiers);
+        }
+    }
+}
+
+// Ends the part of our drag in which the compositor has the pointer. The window
+// that it is from then gets the release of the mouse button.
+//
+static void releaseDrag(GLFWbool accepted)
+{
+    if (!_glfw.wl.drag.grabbed)
+        return;
+
+    _glfw.wl.drag.grabbed = GLFW_FALSE;
+    _glfw.wl.drag.accepted = accepted;
+    if (_glfw.wl.drag.window)
+        releaseMouseButtons(_glfw.wl.drag.window);
 }
 
 static void pointerHandleEnter(void* userData,
@@ -1543,6 +1577,16 @@ static void pointerHandleButton(void* userData,
     if (window->wl.hovered)
     {
         _glfw.wl.serial = serial;
+        if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+            _glfw.wl.buttonPressSerial = serial;
+        else if (_glfw.wl.drag.grabbed)
+        {
+            // The button was released before the compositor could start our
+            // drag, which it then ignores
+            _glfw.wl.drag.grabbed = GLFW_FALSE;
+            _glfw.wl.drag.accepted = GLFW_TRUE;
+            _glfwEndDragWayland();
+        }
 
         _glfwInputMouseClick(window,
                              button - BTN_LEFT,
@@ -1761,7 +1805,19 @@ static void keyboardHandleLeave(void* userData,
 
     _glfw.wl.serial = serial;
     _glfw.wl.keyboardFocus = NULL;
-    _glfwInputWindowFocus(window, GLFW_FALSE);
+
+    if (_glfw.wl.drag.grabbed && window == _glfw.wl.drag.window)
+    {
+        // The compositor takes the keyboard too for our drag: the mouse
+        // buttons stay down until it ends, and are not released here
+        char mouseButtons[GLFW_MOUSE_BUTTON_LAST + 1];
+        memcpy(mouseButtons, window->mouseButtons, sizeof(mouseButtons));
+        memset(window->mouseButtons, GLFW_RELEASE, sizeof(mouseButtons));
+        _glfwInputWindowFocus(window, GLFW_FALSE);
+        memcpy(window->mouseButtons, mouseButtons, sizeof(mouseButtons));
+    }
+    else
+        _glfwInputWindowFocus(window, GLFW_FALSE);
 }
 
 static void keyboardHandleKey(void* userData,
@@ -1931,15 +1987,79 @@ static void dataOfferHandleOffer(void* userData,
             else if (strcmp(mimeType, "text/uri-list") == 0)
                 _glfw.wl.offers[i].text_uri_list = GLFW_TRUE;
 
+            _GLFWofferWayland* entry = &_glfw.wl.offers[i];
+            char** types = _glfw_realloc(entry->types,
+                                         sizeof(char*) * (entry->typeCount + 1));
+            if (types)
+            {
+                entry->types = types;
+                entry->types[entry->typeCount++] = _glfw_strdup(mimeType);
+            }
+
             break;
         }
     }
 }
 
+static void dataOfferHandleSourceActions(void* userData,
+                                         struct wl_data_offer* offer,
+                                         uint32_t actions)
+{
+}
+
+static void dataOfferHandleAction(void* userData,
+                                  struct wl_data_offer* offer,
+                                  uint32_t action)
+{
+}
+
 static const struct wl_data_offer_listener dataOfferListener =
 {
-    dataOfferHandleOffer
+    dataOfferHandleOffer,
+    dataOfferHandleSourceActions,
+    dataOfferHandleAction,
 };
+
+void _glfwFreeOfferTypesWayland(_GLFWofferWayland* offer)
+{
+    for (unsigned int i = 0;  i < offer->typeCount;  i++)
+        _glfw_free(offer->types[i]);
+    _glfw_free(offer->types);
+    offer->types = NULL;
+    offer->typeCount = 0;
+}
+
+// Returns the first of the types of the drag callback of the window that the
+// offer has, or NULL
+//
+static const char* findDragType(_GLFWwindow* window, const _GLFWofferWayland* offer)
+{
+    if (!window->callbacks.drag)
+        return NULL;
+
+    for (int i = 0;  i < window->dragTypeCount;  i++)
+    {
+        for (unsigned int j = 0;  j < offer->typeCount;  j++)
+        {
+            if (strcmp(window->dragTypes[i], offer->types[j]) == 0)
+                return window->dragTypes[i];
+        }
+    }
+
+    return NULL;
+}
+
+// Forgets the drag over one of our windows
+//
+static void clearDragOffer(void)
+{
+    if (_glfw.wl.dragOffer)
+        wl_data_offer_destroy(_glfw.wl.dragOffer);
+    _glfw_free(_glfw.wl.dragType);
+    _glfw.wl.dragOffer = NULL;
+    _glfw.wl.dragFocus = NULL;
+    _glfw.wl.dragType = NULL;
+}
 
 static void dataDeviceHandleDataOffer(void* userData,
                                       struct wl_data_device* device,
@@ -1961,6 +2081,23 @@ static void dataDeviceHandleDataOffer(void* userData,
     wl_data_offer_add_listener(offer, &dataOfferListener, NULL);
 }
 
+// Updates the cursor position during a drag over the window, for which there
+// are no pointer events, so that a drop is at the position of the pointer
+//
+static void inputDragPos(_GLFWwindow* window, wl_fixed_t x, wl_fixed_t y)
+{
+    window->wl.cursorPosX = wl_fixed_to_double(x);
+    window->wl.cursorPosY = wl_fixed_to_double(y);
+    if (_glfw.wl.dragType)
+    {
+        _glfwInputDrag(window, GLFW_DRAG_MOVE,
+                       window->wl.cursorPosX, window->wl.cursorPosY,
+                       _glfw.wl.drag.grabbed, _glfw.wl.dragType, NULL, 0);
+    }
+    else
+        _glfwInputCursorPos(window, window->wl.cursorPosX, window->wl.cursorPosY);
+}
+
 static void dataDeviceHandleEnter(void* userData,
                                   struct wl_data_device* device,
                                   uint32_t serial,
@@ -1969,12 +2106,11 @@ static void dataDeviceHandleEnter(void* userData,
                                   wl_fixed_t y,
                                   struct wl_data_offer* offer)
 {
-    if (_glfw.wl.dragOffer)
-    {
-        wl_data_offer_destroy(_glfw.wl.dragOffer);
-        _glfw.wl.dragOffer = NULL;
-        _glfw.wl.dragFocus = NULL;
-    }
+    clearDragOffer();
+
+    // Only drags without data from this application have no offer
+    if (!offer)
+        return;
 
     for (unsigned int i = 0; i < _glfw.wl.offerCount; i++)
     {
@@ -1988,24 +2124,38 @@ static void dataDeviceHandleEnter(void* userData,
                     window = wl_surface_get_user_data(surface);
             }
 
-            if (surface == window->wl.surface && _glfw.wl.offers[i].text_uri_list)
+            if (window && surface == window->wl.surface)
             {
-                _glfw.wl.dragOffer = offer;
-                _glfw.wl.dragFocus = window;
-                _glfw.wl.dragSerial = serial;
+                const char* type = findDragType(window, &_glfw.wl.offers[i]);
+                if (type || _glfw.wl.offers[i].text_uri_list)
+                {
+                    _glfw.wl.dragOffer = offer;
+                    _glfw.wl.dragFocus = window;
+                    _glfw.wl.dragSerial = serial;
+                    _glfw.wl.dragType = type ? _glfw_strdup(type) : NULL;
+                }
             }
 
+            _glfwFreeOfferTypesWayland(&_glfw.wl.offers[i]);
             _glfw.wl.offers[i] = _glfw.wl.offers[_glfw.wl.offerCount - 1];
             _glfw.wl.offerCount--;
             break;
         }
     }
 
-    if (wl_proxy_get_tag((struct wl_proxy*) surface) != &_glfw.wl.tag)
-        return;
-
     if (_glfw.wl.dragOffer)
-        wl_data_offer_accept(offer, serial, "text/uri-list");
+    {
+        wl_data_offer_accept(offer, serial,
+                             _glfw.wl.dragType ? _glfw.wl.dragType : "text/uri-list");
+        if (wl_data_offer_get_version(offer) >= WL_DATA_OFFER_SET_ACTIONS_SINCE_VERSION)
+        {
+            // Without an action, the drop is not accepted
+            wl_data_offer_set_actions(offer,
+                                      WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY,
+                                      WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+        }
+        inputDragPos(_glfw.wl.dragFocus, x, y);
+    }
     else
     {
         wl_data_offer_accept(offer, serial, NULL);
@@ -2016,12 +2166,15 @@ static void dataDeviceHandleEnter(void* userData,
 static void dataDeviceHandleLeave(void* userData,
                                   struct wl_data_device* device)
 {
-    if (_glfw.wl.dragOffer)
+    _GLFWwindow* window = _glfw.wl.dragFocus;
+    if (window && _glfw.wl.dragType)
     {
-        wl_data_offer_destroy(_glfw.wl.dragOffer);
-        _glfw.wl.dragOffer = NULL;
-        _glfw.wl.dragFocus = NULL;
+        _glfwInputDrag(window, GLFW_DRAG_LEAVE,
+                       window->wl.cursorPosX, window->wl.cursorPosY,
+                       _glfw.wl.drag.grabbed, _glfw.wl.dragType, NULL, 0);
     }
+
+    clearDragOffer();
 }
 
 static void dataDeviceHandleMotion(void* userData,
@@ -2030,6 +2183,31 @@ static void dataDeviceHandleMotion(void* userData,
                                    wl_fixed_t x,
                                    wl_fixed_t y)
 {
+    if (_glfw.wl.dragOffer)
+        inputDragPos(_glfw.wl.dragFocus, x, y);
+}
+
+// Returns a copy of the data of the given type of our own drag, as for
+// readDataOffer, which would wait for this thread to send it
+//
+static char* copyDragItem(const char* type, size_t* size)
+{
+    for (int i = 0;  i < _glfw.wl.drag.itemCount;  i++)
+    {
+        const _GLFWdragItemWayland* item = &_glfw.wl.drag.items[i];
+        if (strcmp(item->type, type) == 0)
+        {
+            char* data = _glfw_calloc(item->size + 1, 1);
+            if (data)
+            {
+                memcpy(data, item->data, item->size);
+                *size = item->size;
+            }
+            return data;
+        }
+    }
+
+    return NULL;
 }
 
 static void dataDeviceHandleDrop(void* userData,
@@ -2038,13 +2216,29 @@ static void dataDeviceHandleDrop(void* userData,
     if (!_glfw.wl.dragOffer)
         return;
 
-    char* string = readDataOfferAsString(_glfw.wl.dragOffer, "text/uri-list");
-    if (string)
+    _GLFWwindow* window = _glfw.wl.dragFocus;
+    const char* type = _glfw.wl.dragType ? _glfw.wl.dragType : "text/uri-list";
+    const GLFWbool own = _glfw.wl.drag.grabbed;
+    size_t size = 0;
+    char* data;
+
+    if (own)
+        data = copyDragItem(type, &size);
+    else
+        data = readDataOffer(_glfw.wl.dragOffer, type, &size);
+
+    if (_glfw.wl.dragType)
+    {
+        _glfwInputDrag(window, data ? GLFW_DRAG_DROP : GLFW_DRAG_LEAVE,
+                       window->wl.cursorPosX, window->wl.cursorPosY,
+                       own, type, data, (int) size);
+    }
+    else if (data)
     {
         int count;
-        char** paths = _glfwParseUriList(string, &count);
+        char** paths = _glfwParseUriList(data, &count);
         if (paths)
-            _glfwInputDrop(_glfw.wl.dragFocus, count, (const char**) paths);
+            _glfwInputDrop(window, count, (const char**) paths);
 
         for (int i = 0; i < count; i++)
             _glfw_free(paths[i]);
@@ -2052,7 +2246,18 @@ static void dataDeviceHandleDrop(void* userData,
         _glfw_free(paths);
     }
 
-    _glfw_free(string);
+    // The callback may have destroyed the window, and the offer with it
+    if (_glfw.wl.dragOffer && data &&
+        wl_data_offer_get_version(_glfw.wl.dragOffer) >= WL_DATA_OFFER_FINISH_SINCE_VERSION)
+    {
+        wl_data_offer_finish(_glfw.wl.dragOffer);
+    }
+
+    _glfw_free(data);
+    clearDragOffer();
+
+    if (own)
+        releaseDrag(GLFW_TRUE);
 }
 
 static void dataDeviceHandleSelection(void* userData,
@@ -2074,6 +2279,7 @@ static void dataDeviceHandleSelection(void* userData,
             else
                 wl_data_offer_destroy(offer);
 
+            _glfwFreeOfferTypesWayland(&_glfw.wl.offers[i]);
             _glfw.wl.offers[i] = _glfw.wl.offers[_glfw.wl.offerCount - 1];
             _glfw.wl.offerCount--;
             break;
@@ -2184,6 +2390,16 @@ void _glfwDestroyWindowWayland(_GLFWwindow* window)
 
     if (window == _glfw.wl.keyboardFocus)
         _glfw.wl.keyboardFocus = NULL;
+
+    if (window == _glfw.wl.dragFocus)
+        clearDragOffer();
+
+    // The compositor cancels the drag, or the drop is still to finish
+    if (window == _glfw.wl.drag.window)
+    {
+        _glfw.wl.drag.window = NULL;
+        _glfw.wl.drag.grabbed = GLFW_FALSE;
+    }
 
     if (window->wl.activationToken)
         xdg_activation_token_v1_destroy(window->wl.activationToken);
@@ -3071,6 +3287,42 @@ void _glfwSetCursorWayland(_GLFWwindow* window, _GLFWcursor* cursor)
     }
 }
 
+// Writes the data to the file, for the program that asked for it, and closes it
+//
+static void writeData(int fd, const char* data, size_t length)
+{
+    while (length > 0)
+    {
+        const ssize_t result = write(fd, data, length);
+        if (result == -1)
+        {
+            if (errno == EINTR)
+                continue;
+
+            // The compositor or the program can give a non-blocking pipe, which
+            // is full once it has 64 KB: this waits for it to be read, unless
+            // the program stops reading it
+            if (errno == EAGAIN)
+            {
+                struct pollfd pfd = { fd, POLLOUT };
+                const int ready = poll(&pfd, 1, 5000);
+                if (ready > 0 || (ready == -1 && errno == EINTR))
+                    continue;
+            }
+
+            _glfwInputError(GLFW_PLATFORM_ERROR,
+                            "Wayland: Error while writing the clipboard or drag data: %s",
+                            strerror(errno));
+            break;
+        }
+
+        length -= result;
+        data += result;
+    }
+
+    close(fd);
+}
+
 static void dataSourceHandleTarget(void* userData,
                                    struct wl_data_source* source,
                                    const char* mimeType)
@@ -3096,28 +3348,7 @@ static void dataSourceHandleSend(void* userData,
         return;
     }
 
-    char* string = _glfw.wl.clipboardString;
-    size_t length = strlen(string);
-
-    while (length > 0)
-    {
-        const ssize_t result = write(fd, string, length);
-        if (result == -1)
-        {
-            if (errno == EINTR)
-                continue;
-
-            _glfwInputError(GLFW_PLATFORM_ERROR,
-                            "Wayland: Error while writing the clipboard: %s",
-                            strerror(errno));
-            break;
-        }
-
-        length -= result;
-        string += result;
-    }
-
-    close(fd);
+    writeData(fd, _glfw.wl.clipboardString, strlen(_glfw.wl.clipboardString));
 }
 
 static void dataSourceHandleCancelled(void* userData,
@@ -3137,6 +3368,220 @@ static const struct wl_data_source_listener dataSourceListener =
     dataSourceHandleSend,
     dataSourceHandleCancelled,
 };
+
+static void dragSourceHandleTarget(void* userData,
+                                   struct wl_data_source* source,
+                                   const char* mimeType)
+{
+}
+
+static void dragSourceHandleSend(void* userData,
+                                 struct wl_data_source* source,
+                                 const char* mimeType,
+                                 int fd)
+{
+    if (_glfw.wl.drag.source == source)
+    {
+        for (int i = 0;  i < _glfw.wl.drag.itemCount;  i++)
+        {
+            const _GLFWdragItemWayland* item = &_glfw.wl.drag.items[i];
+            if (strcmp(item->type, mimeType) == 0)
+            {
+                writeData(fd, item->data, item->size);
+                return;
+            }
+        }
+    }
+
+    close(fd);
+}
+
+static void dragSourceHandleCancelled(void* userData,
+                                      struct wl_data_source* source)
+{
+    if (_glfw.wl.drag.source != source)
+        return;
+
+    releaseDrag(GLFW_FALSE);
+    _glfwEndDragWayland();
+}
+
+static void dragSourceHandleDropPerformed(void* userData,
+                                          struct wl_data_source* source)
+{
+    if (_glfw.wl.drag.source != source)
+        return;
+
+    // A drop on one of our windows is sent before the button is released
+    if (!_glfw.wl.dragFocus)
+        releaseDrag(GLFW_TRUE);
+}
+
+static void dragSourceHandleFinished(void* userData,
+                                     struct wl_data_source* source)
+{
+    if (_glfw.wl.drag.source != source)
+        return;
+
+    releaseDrag(GLFW_TRUE);
+    _glfwEndDragWayland();
+}
+
+static void dragSourceHandleAction(void* userData,
+                                   struct wl_data_source* source,
+                                   uint32_t action)
+{
+}
+
+static const struct wl_data_source_listener dragSourceListener =
+{
+    dragSourceHandleTarget,
+    dragSourceHandleSend,
+    dragSourceHandleCancelled,
+    dragSourceHandleDropPerformed,
+    dragSourceHandleFinished,
+    dragSourceHandleAction,
+};
+
+// Creates the surface that shows the image of the drag, whose size is in pixels
+// of the framebuffer of the window
+//
+static void createDragIcon(_GLFWwindow* window, const GLFWimage* image)
+{
+    _glfw.wl.drag.iconBuffer = createShmBuffer(image);
+    if (!_glfw.wl.drag.iconBuffer)
+        return;
+
+    _glfw.wl.drag.icon = wl_compositor_create_surface(_glfw.wl.compositor);
+    if (!_glfw.wl.drag.icon)
+        return;
+
+    float scale;
+    _glfwGetWindowContentScaleWayland(window, &scale, NULL);
+    if (scale > 1.f && window->wl.scaleFramebuffer && _glfw.wl.viewporter)
+    {
+        _glfw.wl.drag.iconViewport =
+            wp_viewporter_get_viewport(_glfw.wl.viewporter, _glfw.wl.drag.icon);
+        wp_viewport_set_destination(_glfw.wl.drag.iconViewport,
+                                    _glfw_max((int) (image->width / scale + 0.5f), 1),
+                                    _glfw_max((int) (image->height / scale + 0.5f), 1));
+    }
+}
+
+GLFWbool _glfwStartDragWayland(_GLFWwindow* window, const GLFWdragdata* items,
+                               int count, const GLFWimage* image)
+{
+    // The compositor only starts a drag for a button that is down
+    GLFWbool pressed = GLFW_FALSE;
+    for (int button = 0;  button <= GLFW_MOUSE_BUTTON_LAST;  button++)
+    {
+        if (window->mouseButtons[button] == GLFW_PRESS)
+            pressed = GLFW_TRUE;
+    }
+
+    if (!pressed || window != _glfw.wl.pointerFocus || _glfw.wl.drag.grabbed)
+        return GLFW_FALSE;
+
+    // Before version 3, the end of a drag is not known
+    if (!_glfw.wl.dataDevice ||
+        wl_data_device_manager_get_version(_glfw.wl.dataDeviceManager) < 3)
+    {
+        _glfwInputError(GLFW_FEATURE_UNAVAILABLE,
+                        "Wayland: The compositor does not support starting a drag");
+        return GLFW_FALSE;
+    }
+
+    // The last one, if the program that it was dropped on did not finish it
+    _glfwEndDragWayland();
+
+    _glfw.wl.drag.items = _glfw_calloc(count, sizeof(_GLFWdragItemWayland));
+    if (!_glfw.wl.drag.items)
+        return GLFW_FALSE;
+
+    _glfw.wl.drag.itemCount = count;
+    for (int i = 0;  i < count;  i++)
+    {
+        _GLFWdragItemWayland* item = &_glfw.wl.drag.items[i];
+        item->type = _glfw_strdup(items[i].type);
+        item->size = items[i].size;
+        if (item->size)
+        {
+            item->data = _glfw_calloc(item->size, 1);
+            if (!item->data)
+            {
+                _glfwEndDragWayland();
+                return GLFW_FALSE;
+            }
+            memcpy(item->data, items[i].data, item->size);
+        }
+    }
+
+    _glfw.wl.drag.source =
+        wl_data_device_manager_create_data_source(_glfw.wl.dataDeviceManager);
+    if (!_glfw.wl.drag.source)
+    {
+        _glfwEndDragWayland();
+        _glfwInputError(GLFW_PLATFORM_ERROR,
+                        "Wayland: Failed to create drag data source");
+        return GLFW_FALSE;
+    }
+
+    wl_data_source_add_listener(_glfw.wl.drag.source, &dragSourceListener, NULL);
+    for (int i = 0;  i < count;  i++)
+        wl_data_source_offer(_glfw.wl.drag.source, _glfw.wl.drag.items[i].type);
+    wl_data_source_set_actions(_glfw.wl.drag.source,
+                               WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+
+    if (image)
+        createDragIcon(window, image);
+
+    _glfw.wl.drag.window = window;
+    _glfw.wl.drag.grabbed = GLFW_TRUE;
+    wl_data_device_start_drag(_glfw.wl.dataDevice, _glfw.wl.drag.source,
+                              window->wl.surface, _glfw.wl.drag.icon,
+                              _glfw.wl.buttonPressSerial);
+
+    // The surface is an icon from here on, so that it can have contents
+    if (_glfw.wl.drag.icon)
+    {
+        wl_surface_attach(_glfw.wl.drag.icon, _glfw.wl.drag.iconBuffer, 0, 0);
+        wl_surface_damage(_glfw.wl.drag.icon, 0, 0, INT32_MAX, INT32_MAX);
+        wl_surface_commit(_glfw.wl.drag.icon);
+    }
+
+    flushDisplay();
+    return GLFW_TRUE;
+}
+
+GLFWbool _glfwDragAcceptedWayland(void)
+{
+    return _glfw.wl.drag.accepted;
+}
+
+// Frees the drag from a window of this application, if any
+//
+void _glfwEndDragWayland(void)
+{
+    if (_glfw.wl.drag.source)
+        wl_data_source_destroy(_glfw.wl.drag.source);
+    if (_glfw.wl.drag.iconViewport)
+        wp_viewport_destroy(_glfw.wl.drag.iconViewport);
+    if (_glfw.wl.drag.icon)
+        wl_surface_destroy(_glfw.wl.drag.icon);
+    if (_glfw.wl.drag.iconBuffer)
+        wl_buffer_destroy(_glfw.wl.drag.iconBuffer);
+
+    for (int i = 0;  i < _glfw.wl.drag.itemCount;  i++)
+    {
+        _glfw_free(_glfw.wl.drag.items[i].type);
+        _glfw_free(_glfw.wl.drag.items[i].data);
+    }
+    _glfw_free(_glfw.wl.drag.items);
+
+    const GLFWbool accepted = _glfw.wl.drag.accepted;
+    memset(&_glfw.wl.drag, 0, sizeof(_glfw.wl.drag));
+    _glfw.wl.drag.accepted = accepted;
+}
 
 void _glfwSetClipboardStringWayland(const char* string)
 {
@@ -3187,7 +3632,7 @@ const char* _glfwGetClipboardStringWayland(void)
 
     _glfw_free(_glfw.wl.clipboardString);
     _glfw.wl.clipboardString =
-        readDataOfferAsString(_glfw.wl.selectionOffer, "text/plain;charset=utf-8");
+        readDataOffer(_glfw.wl.selectionOffer, "text/plain;charset=utf-8", NULL);
     return _glfw.wl.clipboardString;
 }
 
