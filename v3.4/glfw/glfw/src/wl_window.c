@@ -1388,6 +1388,16 @@ static void pointerHandleEnter(void* userData,
         window->wl.hovered = GLFW_TRUE;
         _glfwSetCursorWayland(window, window->wl.currentCursor);
         _glfwInputCursorEnter(window, GLFW_TRUE);
+
+        // The position is only sent again once the pointer moves, so that
+        // a button pressed before that, as after an interactive move or
+        // resize, would be at the previous position
+        if (window->cursorMode != GLFW_CURSOR_DISABLED)
+        {
+            window->wl.cursorPosX = wl_fixed_to_double(sx);
+            window->wl.cursorPosY = wl_fixed_to_double(sy);
+            _glfwInputCursorPos(window, window->wl.cursorPosX, window->wl.cursorPosY);
+        }
     }
     else
     {
@@ -1418,6 +1428,19 @@ static void pointerHandleLeave(void* userData,
     if (window->wl.hovered)
     {
         window->wl.hovered = GLFW_FALSE;
+
+        // The pointer only leaves while a button is down if the compositor
+        // took it, as for an interactive move or resize of the window: the
+        // release of the button is then not sent to us
+        for (int button = 0;  button <= GLFW_MOUSE_BUTTON_LAST;  button++)
+        {
+            if (window->mouseButtons[button] == GLFW_PRESS)
+            {
+                _glfwInputMouseClick(window, button, GLFW_RELEASE,
+                                     _glfw.wl.xkb.modifiers);
+            }
+        }
+
         _glfwInputCursorEnter(window, GLFW_FALSE);
     }
     else
@@ -1543,6 +1566,8 @@ static void pointerHandleButton(void* userData,
     if (window->wl.hovered)
     {
         _glfw.wl.serial = serial;
+        if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+            _glfw.wl.buttonPressSerial = serial;
 
         _glfwInputMouseClick(window,
                              button - BTN_LEFT,
@@ -2420,6 +2445,45 @@ void _glfwMaximizeWindowWayland(_GLFWwindow* window)
         xdg_toplevel_set_maximized(window->wl.xdg.toplevel);
     else
         window->wl.maximized = GLFW_TRUE;
+}
+
+// Returns the XDG toplevel of the window, or NULL if it is not shown
+//
+static struct xdg_toplevel* getToplevel(_GLFWwindow* window)
+{
+    if (window->wl.libdecor.frame)
+        return libdecor_frame_get_xdg_toplevel(window->wl.libdecor.frame);
+
+    return window->wl.xdg.toplevel;
+}
+
+void _glfwStartWindowMoveWayland(_GLFWwindow* window)
+{
+    struct xdg_toplevel* toplevel = getToplevel(window);
+    if (toplevel && _glfw.wl.seat)
+        xdg_toplevel_move(toplevel, _glfw.wl.seat, _glfw.wl.buttonPressSerial);
+}
+
+void _glfwStartWindowResizeWayland(_GLFWwindow* window, int xdir, int ydir)
+{
+    struct xdg_toplevel* toplevel = getToplevel(window);
+    if (!toplevel || !_glfw.wl.seat)
+        return;
+
+    // The values of the edges are bit flags
+    uint32_t edges = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
+
+    if (xdir < 0)
+        edges |= XDG_TOPLEVEL_RESIZE_EDGE_LEFT;
+    else if (xdir > 0)
+        edges |= XDG_TOPLEVEL_RESIZE_EDGE_RIGHT;
+
+    if (ydir < 0)
+        edges |= XDG_TOPLEVEL_RESIZE_EDGE_TOP;
+    else if (ydir > 0)
+        edges |= XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
+
+    xdg_toplevel_resize(toplevel, _glfw.wl.seat, _glfw.wl.buttonPressSerial, edges);
 }
 
 void _glfwShowWindowWayland(_GLFWwindow* window)

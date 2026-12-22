@@ -720,6 +720,9 @@ struct _GLFWplatform
     void (*iconifyWindow)(_GLFWwindow*);
     void (*restoreWindow)(_GLFWwindow*);
     void (*maximizeWindow)(_GLFWwindow*);
+    // these two are NULL on platforms that do not support them
+    void (*startWindowMove)(_GLFWwindow*);
+    void (*startWindowResize)(_GLFWwindow*,int,int);
     void (*showWindow)(_GLFWwindow*);
     void (*hideWindow)(_GLFWwindow*);
     void (*requestWindowAttention)(_GLFWwindow*);

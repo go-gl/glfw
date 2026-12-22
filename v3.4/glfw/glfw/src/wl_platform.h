@@ -456,6 +456,8 @@ typedef struct _GLFWlibraryWayland
     const char*                 cursorPreviousName;
     int                         cursorTimerfd;
     uint32_t                    serial;
+    // serial of the last press of a mouse button (see glfwStartWindowMove)
+    uint32_t                    buttonPressSerial;
     uint32_t                    pointerEnterSerial;
 
     int                         keyRepeatTimerfd;
@@ -628,6 +630,8 @@ void _glfwGetWindowContentScaleWayland(_GLFWwindow* window, float* xscale, float
 void _glfwIconifyWindowWayland(_GLFWwindow* window);
 void _glfwRestoreWindowWayland(_GLFWwindow* window);
 void _glfwMaximizeWindowWayland(_GLFWwindow* window);
+void _glfwStartWindowMoveWayland(_GLFWwindow* window);
+void _glfwStartWindowResizeWayland(_GLFWwindow* window, int xdir, int ydir);
 void _glfwShowWindowWayland(_GLFWwindow* window);
 void _glfwHideWindowWayland(_GLFWwindow* window);
 void _glfwRequestWindowAttentionWayland(_GLFWwindow* window);
