@@ -1961,6 +1961,16 @@ static void dataDeviceHandleDataOffer(void* userData,
     wl_data_offer_add_listener(offer, &dataOfferListener, NULL);
 }
 
+// Updates the cursor position during a drag over the window, for which there
+// are no pointer events, so that a drop is at the position of the pointer
+//
+static void inputDragPos(_GLFWwindow* window, wl_fixed_t x, wl_fixed_t y)
+{
+    window->wl.cursorPosX = wl_fixed_to_double(x);
+    window->wl.cursorPosY = wl_fixed_to_double(y);
+    _glfwInputCursorPos(window, window->wl.cursorPosX, window->wl.cursorPosY);
+}
+
 static void dataDeviceHandleEnter(void* userData,
                                   struct wl_data_device* device,
                                   uint32_t serial,
@@ -2005,7 +2015,10 @@ static void dataDeviceHandleEnter(void* userData,
         return;
 
     if (_glfw.wl.dragOffer)
+    {
         wl_data_offer_accept(offer, serial, "text/uri-list");
+        inputDragPos(_glfw.wl.dragFocus, x, y);
+    }
     else
     {
         wl_data_offer_accept(offer, serial, NULL);
@@ -2030,6 +2043,8 @@ static void dataDeviceHandleMotion(void* userData,
                                    wl_fixed_t x,
                                    wl_fixed_t y)
 {
+    if (_glfw.wl.dragOffer)
+        inputDragPos(_glfw.wl.dragFocus, x, y);
 }
 
 static void dataDeviceHandleDrop(void* userData,
