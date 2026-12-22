@@ -553,6 +553,10 @@ struct _GLFWwindow
 
     _GLFWcontext        context;
 
+    // The MIME types of the drag callback, by preference
+    char**              dragTypes;
+    int                 dragTypeCount;
+
     struct {
         GLFWwindowposfun          pos;
         GLFWwindowsizefun         size;
@@ -571,6 +575,7 @@ struct _GLFWwindow
         GLFWcharfun               character;
         GLFWcharmodsfun           charmods;
         GLFWdropfun               drop;
+        GLFWdragfun               drag;
     } callbacks;
 
     // This is defined in platform.h
@@ -720,6 +725,9 @@ struct _GLFWplatform
     void (*iconifyWindow)(_GLFWwindow*);
     void (*restoreWindow)(_GLFWwindow*);
     void (*maximizeWindow)(_GLFWwindow*);
+    // these two are NULL on platforms that do not support them
+    GLFWbool (*startDrag)(_GLFWwindow*,const GLFWdragdata*,int,const GLFWimage*);
+    GLFWbool (*dragAccepted)(void);
     void (*showWindow)(_GLFWwindow*);
     void (*hideWindow)(_GLFWwindow*);
     void (*requestWindowAttention)(_GLFWwindow*);
@@ -926,6 +934,8 @@ void _glfwInputMouseClick(_GLFWwindow* window, int button, int action, int mods)
 void _glfwInputCursorPos(_GLFWwindow* window, double xpos, double ypos);
 void _glfwInputCursorEnter(_GLFWwindow* window, GLFWbool entered);
 void _glfwInputDrop(_GLFWwindow* window, int count, const char** names);
+void _glfwInputDrag(_GLFWwindow* window, int event, double xpos, double ypos,
+                    GLFWbool own, const char* type, const void* data, int size);
 void _glfwInputJoystick(_GLFWjoystick* js, int event);
 void _glfwInputJoystickAxis(_GLFWjoystick* js, int axis, float value);
 void _glfwInputJoystickButton(_GLFWjoystick* js, int button, char value);

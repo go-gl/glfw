@@ -12,6 +12,7 @@ package glfw
 //void glfwSetCursorEnterCallbackCB(GLFWwindow *window);
 //void glfwSetScrollCallbackCB(GLFWwindow *window);
 //void glfwSetDropCallbackCB(GLFWwindow *window);
+//void glfwSetDragCallbackCB(GLFWwindow *window, const char **types, int count);
 //float GetAxisAtIndex(float *axis, int i);
 //unsigned char GetButtonsAtIndex(unsigned char *buttons, int i);
 //float GetGamepadAxisAtIndex(GLFWgamepadstate *gp, int i);
@@ -390,6 +391,16 @@ func goDropCB(window unsafe.Pointer, count C.int, names **C.char) { // TODO: The
 	w.fDropHolder(w, namesSlice)
 }
 
+//export goDragCB
+func goDragCB(window unsafe.Pointer, event C.int, xpos, ypos C.double, own C.int, typ *C.char, data unsafe.Pointer, size C.int) {
+	w := windows.get((*C.GLFWwindow)(window))
+	d := DragData{Type: C.GoString(typ)}
+	if DragEvent(event) == DragDrop {
+		d.Data = C.GoBytes(data, size)
+	}
+	w.fDragHolder(w, DragEvent(event), float64(xpos), float64(ypos), own != C.GLFW_FALSE, d)
+}
+
 // GetInputMode returns the value of an input option of the window.
 func (w *Window) GetInputMode(mode InputMode) int {
 	ret := int(C.glfwGetInputMode(w.data, C.int(mode)))
@@ -748,6 +759,103 @@ func (w *Window) SetDropCallback(cbfun DropCallback) (previous DropCallback) {
 	}
 	panicError()
 	return previous
+}
+
+// DragEvent is an event of a drag of data over a window.
+type DragEvent int
+
+// Drag events.
+const (
+	DragMove  DragEvent = C.GLFW_DRAG_MOVE  // The drag moved over the window, or entered it.
+	DragLeave DragEvent = C.GLFW_DRAG_LEAVE // The drag left the window, or was canceled, without a drop.
+	DragDrop  DragEvent = C.GLFW_DRAG_DROP  // The data was dropped on the window.
+)
+
+// DragData is data for a drag, of one MIME type.
+type DragData struct {
+	// Type is the MIME type of the data.
+	Type string
+
+	// Data is the data.
+	Data []byte
+}
+
+// DragCallback is the drag callback, for a drag of data over the window, at the
+// given position, as for the cursor position. own is whether the drag was
+// started by this app, with [Window.StartDrag]. data has the type of the data,
+// and the data itself only for [DragDrop].
+type DragCallback func(w *Window, event DragEvent, xpos, ypos float64, own bool, data DragData)
+
+// SetDragCallback sets the drag callback, which is called while data with one of
+// the given MIME types is dragged over the window, and when it is dropped, from
+// this app or another one. The data is of the first of the types that the drag
+// has. The cursor position callback is not called during such a drag. Files with
+// a type that is not given still go to the callback of [Window.SetDropCallback].
+//
+// It is only supported on Wayland. It gives an error on other platforms.
+//
+// This function may only be called from the main thread.
+func (w *Window) SetDragCallback(types []string, cbfun DragCallback) error {
+	if cbfun == nil {
+		C.glfwSetDragCallback(w.data, nil, nil, 0)
+		w.fDragHolder = nil
+		return acceptError(featureUnavailable)
+	}
+	w.fDragHolder = cbfun
+	ctypes := make([]*C.char, len(types)+1)
+	for i, t := range types {
+		ctypes[i] = C.CString(t)
+		defer C.free(unsafe.Pointer(ctypes[i]))
+	}
+	C.glfwSetDragCallbackCB(w.data, &ctypes[0], C.int(len(types)))
+	return acceptError(featureUnavailable)
+}
+
+// StartDrag starts a drag of the given data, in each of its types, from the
+// window, which can then be dropped on the windows of this app and others, as a
+// copy. It must be called while a mouse button that was pressed in the window is
+// down. The window gets no events of the mouse until the drag ends, when it gets
+// the release of the button, after any drop on a window of this app. img is shown
+// with its top-left corner at the cursor, in pixels of the framebuffer of the
+// window, and can be nil. It returns whether the drag was started.
+//
+// It is only supported on Wayland. It gives an error on other platforms.
+//
+// This function may only be called from the main thread.
+func (w *Window) StartDrag(data []DragData, img image.Image) (bool, error) {
+	if len(data) == 0 {
+		return false, nil
+	}
+	size := C.size_t(len(data)) * C.size_t(unsafe.Sizeof(C.GLFWdragdata{}))
+	citems := (*C.GLFWdragdata)(C.malloc(size))
+	defer C.free(unsafe.Pointer(citems))
+	for i, item := range unsafe.Slice(citems, len(data)) {
+		item._type = C.CString(data[i].Type)
+		item.data = C.CBytes(data[i].Data)
+		item.size = C.int(len(data[i].Data))
+		unsafe.Slice(citems, len(data))[i] = item
+		defer C.free(unsafe.Pointer(item._type))
+		defer C.free(item.data)
+	}
+	var cimg *C.GLFWimage
+	if img != nil && !img.Bounds().Empty() {
+		c, free := imageToGLFW(img)
+		defer free()
+		cimg = &c
+	}
+	started := C.glfwStartDrag(w.data, citems, C.int(len(data)), cimg)
+	return started != C.GLFW_FALSE, acceptError(featureUnavailable)
+}
+
+// DragAccepted returns whether the last drag that was started by
+// [Window.StartDrag] was dropped where it was accepted, once the release of the
+// mouse button was sent. A drag that was canceled is not accepted.
+//
+// This function may only be called from the main thread.
+func DragAccepted() bool {
+	ret := C.glfwDragAccepted()
+	panicError()
+	return ret != C.GLFW_FALSE
 }
 
 // Present returns whether the specified joystick is present.

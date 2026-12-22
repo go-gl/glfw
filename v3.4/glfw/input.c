@@ -36,6 +36,10 @@ void glfwSetDropCallbackCB(GLFWwindow *window) {
   glfwSetDropCallback(window, (GLFWdropfun)goDropCB);
 }
 
+void glfwSetDragCallbackCB(GLFWwindow *window, const char **types, int count) {
+  glfwSetDragCallback(window, (GLFWdragfun)goDragCB, types, count);
+}
+
 float GetAxisAtIndex(float *axis, int i) { return axis[i]; }
 
 unsigned char GetButtonsAtIndex(unsigned char *buttons, int i) {
