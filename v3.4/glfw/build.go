@@ -36,6 +36,8 @@ package glfw
 #cgo linux,x11,!wayland CFLAGS: -D_GLFW_X11
 #cgo linux,!x11,wayland CFLAGS: -D_GLFW_WAYLAND
 #cgo linux,x11,wayland CFLAGS: -D_GLFW_X11 -D_GLFW_WAYLAND
+// Needed by OpenSUSE
+#cgo linux CFLAGS: -I/usr/include/wayland -I/usr/include/libxkbcommon
 
 // Linker Options:
 #cgo linux,!gles1,!gles2,!gles3,!vulkan LDFLAGS: -lGL
